@@ -452,13 +452,20 @@ html.standalone-app .page{padding-top:calc(16px + env(safe-area-inset-top));}
 .q-empty{text-align:center;color:var(--dim);font-size:13px;padding:28px 0;}
 
 /* ══════════ LIBRARY (table + grid, ported) ══════════ */
-.search-row{display:flex;align-items:center;margin:10px 0 12px;}
+.search-row{display:flex;align-items:center;margin:10px 0 12px;position:relative;}
 #searchInput{
   flex:1;background:var(--surface2);border:1px solid var(--border-mid);color:var(--text);
-  border-radius:10px;padding:10px 14px;font-size:16px;outline:none;font-family:inherit;
+  border-radius:10px;padding:10px 42px 10px 14px;font-size:16px;outline:none;font-family:inherit;
 }
 #searchInput::placeholder{color:var(--dim);}
 #searchInput:focus{border-color:var(--sky);}
+.search-clear{
+  display:none;position:absolute;right:7px;top:50%;transform:translateY(-50%);
+  width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--muted);
+  font:400 22px/1 system-ui,-apple-system,sans-serif;cursor:pointer;align-items:center;justify-content:center;
+}
+.search-clear.visible{display:flex;}
+.search-clear:hover,.search-clear:focus{color:var(--text);background:rgba(255,255,255,0.07);outline:none;}
 .library-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0 4px;}
 .library-select{min-width:0;}
 .library-select label{display:block;font-size:9px;font-weight:800;color:var(--dim);letter-spacing:0.08em;text-transform:uppercase;margin:0 0 4px 2px;}
@@ -741,6 +748,7 @@ html.standalone-app .page{padding-top:calc(16px + env(safe-area-inset-top));}
     </div>
     <div class="search-row">
       <input type="text" id="searchInput" placeholder="Search artist or album..." autocomplete="off" autocorrect="off" spellcheck="false">
+      <button type="button" class="search-clear" id="searchClear" aria-label="Clear library search">&times;</button>
     </div>
     <div class="table-wrap">
       <table id="albumTable">
@@ -2654,7 +2662,14 @@ document.getElementById('reshuffleTonight').addEventListener('click', function()
 var TRY_TOP_ARTISTS = null;
 
 function editionBase(name) {
-  return norm(String(name || '').replace(/\s*[\(\[]?(deluxe|expanded|remaster(?:ed)?|anniversary|special edition).*$/i, ''));
+  return norm(String(name || '').replace(/\s*[\(\[\-–—:]?\s*(super\s+deluxe|deluxe|delux|delxue|expanded|remaster(?:ed)?|anniversary|special|fan|collector'?s?|legacy|bonus(?:\s+track)?|reissue)\s*(?:edition|version)?\b.*$/i, ''));
+}
+function albumIsAlternateEdition(a) {
+  var name = String(a && a.name || '');
+  if (/\b(super\s+deluxe|deluxe|delux|delxue|expanded|remaster(?:ed)?|anniversary\s+(?:edition|version)|special\s+(?:edition|version)|fan\s+(?:edition|version)|collector'?s?\s+(?:edition|version)|legacy\s+edition|bonus\s+(?:track|disc)|reissue|box\s+set)\b/i.test(name)) return true;
+  return /^\s*live\s*(?:$|[-–—:(\[]|\b(?:at|in|from|on|album|concert|recording|and)\b)/i.test(name) ||
+    /\blive\s+(?:at|in|from|on)\b/i.test(name) ||
+    /(?:\(|\[|\s[-–—:])\s*live(?:\s+(?:album|edition|version|recording))?\s*(?:\)|\]|$)/i.test(name);
 }
 function albumIsKnown(a) {
   var artist = a.artists && a.artists[0] ? a.artists[0].name : '';
@@ -2800,7 +2815,7 @@ function loadGenreAlbumFallback(genre, bump, knownArtists, cb) {
     var seen = {}, albums = res && res.albums && res.albums.items ? res.albums.items.filter(function(a) {
       var ar = a.artists && a.artists[0] ? a.artists[0].name : '';
       var base = norm(ar) + '|' + editionBase(a.name);
-      if (a.album_type !== 'album' || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a) || knownArtists[norm(ar)] || seen[base]) return false;
+      if (a.album_type !== 'album' || albumIsAlternateEdition(a) || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a) || knownArtists[norm(ar)] || seen[base]) return false;
       seen[base] = true;
       return true;
     }) : [];
@@ -2846,7 +2861,7 @@ function loadArtistAlbumCandidate(artist, bump, cb) {
   spApi('/artists/' + encodeURIComponent(artist.id) + '/albums?include_groups=album&limit=50', function(res) {
     var seen = {}, albums = (res && res.items ? res.items : []).filter(function(a) {
       var base = editionBase(a.name);
-      if (!base || seen[base] || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a) || a.album_type !== 'album') return false;
+      if (!base || seen[base] || albumIsAlternateEdition(a) || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a) || a.album_type !== 'album') return false;
       seen[base] = true; return true;
     });
     cb(albums.length ? albums[bump % albums.length] : null);
@@ -2882,7 +2897,7 @@ function loadKnownArtistPick(artists, bump, cb) {
   spApi('/artists/' + encodeURIComponent(artist.id) + '/albums?include_groups=album&limit=50', function(res) {
     var seen = {}, albums = (res && res.items ? res.items : []).filter(function(a) {
       var base = editionBase(a.name);
-      if (!base || seen[base] || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a)) return false;
+      if (!base || seen[base] || albumIsAlternateEdition(a) || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a)) return false;
       seen[base] = true;
       return a.album_type === 'album';
     });
@@ -3686,6 +3701,8 @@ function renderHistory() {
 function applyFilters() {
   var el = document.getElementById('searchInput');
   var q = el ? el.value.toLowerCase().trim() : '';
+  var clear = document.getElementById('searchClear');
+  if (clear) clear.classList.toggle('visible', !!(el && el.value));
   var base = buildHistoryData();
   if (activeEra === 'recent') {
     var cutoff = new Date();
@@ -3720,6 +3737,13 @@ function tierOk(a) {
 
 var searchInput = document.getElementById('searchInput');
 if (searchInput) searchInput.addEventListener('input', applyFilters);
+var searchClear = document.getElementById('searchClear');
+if (searchClear) searchClear.addEventListener('click', function() {
+  if (!searchInput) return;
+  searchInput.value = '';
+  applyFilters();
+  searchInput.focus();
+});
 
 document.getElementById('eraSelect').addEventListener('change', function() {
   activeEra = this.value;
