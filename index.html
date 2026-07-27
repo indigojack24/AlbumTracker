@@ -2661,6 +2661,12 @@ function albumIsKnown(a) {
   if (a.id && CAT_BY_ID[a.id]) return true;
   return CAT.some(function(r) { return norm(r.ar) === norm(artist) && editionBase(r.al) === editionBase(a.name); });
 }
+function albumIsSaved(a) {
+  var artist = a && a.artists && a.artists[0] ? a.artists[0].name : '';
+  var saved = getSaved();
+  if (a && a.id && saved.indexOf('sp:' + a.id) !== -1) return true;
+  return saved.indexOf('nm:' + norm(artist) + '|' + norm(a && a.name)) !== -1;
+}
 function recommendationDismissKey(a) {
   var artist = a && a.artists && a.artists[0] ? a.artists[0].name : '';
   return norm(artist) + '|' + editionBase(a && a.name);
@@ -2794,7 +2800,7 @@ function loadGenreAlbumFallback(genre, bump, knownArtists, cb) {
     var seen = {}, albums = res && res.albums && res.albums.items ? res.albums.items.filter(function(a) {
       var ar = a.artists && a.artists[0] ? a.artists[0].name : '';
       var base = norm(ar) + '|' + editionBase(a.name);
-      if (a.album_type !== 'album' || albumIsKnown(a) || albumIsDismissed(a) || knownArtists[norm(ar)] || seen[base]) return false;
+      if (a.album_type !== 'album' || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a) || knownArtists[norm(ar)] || seen[base]) return false;
       seen[base] = true;
       return true;
     }) : [];
@@ -2840,7 +2846,7 @@ function loadArtistAlbumCandidate(artist, bump, cb) {
   spApi('/artists/' + encodeURIComponent(artist.id) + '/albums?include_groups=album&limit=50', function(res) {
     var seen = {}, albums = (res && res.items ? res.items : []).filter(function(a) {
       var base = editionBase(a.name);
-      if (!base || seen[base] || albumIsKnown(a) || albumIsDismissed(a) || a.album_type !== 'album') return false;
+      if (!base || seen[base] || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a) || a.album_type !== 'album') return false;
       seen[base] = true; return true;
     });
     cb(albums.length ? albums[bump % albums.length] : null);
@@ -2876,7 +2882,7 @@ function loadKnownArtistPick(artists, bump, cb) {
   spApi('/artists/' + encodeURIComponent(artist.id) + '/albums?include_groups=album&limit=50', function(res) {
     var seen = {}, albums = (res && res.items ? res.items : []).filter(function(a) {
       var base = editionBase(a.name);
-      if (!base || seen[base] || albumIsKnown(a) || albumIsDismissed(a)) return false;
+      if (!base || seen[base] || albumIsKnown(a) || albumIsSaved(a) || albumIsDismissed(a)) return false;
       seen[base] = true;
       return a.album_type === 'album';
     });
@@ -3003,6 +3009,7 @@ document.getElementById('qvSave').addEventListener('click', function() {
   var on = toggleSaved(qvRec);
   this.classList.toggle('saved', on);
   document.getElementById('qvSaveTxt').textContent = on ? 'Saved' : 'Save';
+  if (on && qvSource === 'recommendation') renderTryNew();
 });
 document.getElementById('qvSimilar').addEventListener('click', function() {
   if (!qvRec) return;
