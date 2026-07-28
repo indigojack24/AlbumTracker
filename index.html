@@ -261,7 +261,8 @@ html.standalone-app .page{padding-top:calc(16px + env(safe-area-inset-top));}
   position:absolute;left:0;right:0;bottom:0;max-width:480px;margin:0 auto;
   background:linear-gradient(180deg,#16233480 0%,#0e1826 30%),#0e1826;
   border-radius:20px 20px 0 0;border:1px solid var(--border-mid);border-bottom:none;
-  max-height:88vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  max-height:88vh;max-height:min(88vh,calc(100dvh - env(safe-area-inset-top) - 8px));
+  overflow-y:auto;-webkit-overflow-scrolling:touch;
   padding:10px 18px calc(24px + env(safe-area-inset-bottom));
   transform:translateY(102%);transition:transform 0.34s cubic-bezier(0.22,1,0.36,1);
   box-shadow:0 -12px 48px rgba(0,0,0,0.6);
@@ -346,8 +347,8 @@ html.standalone-app .page{padding-top:calc(16px + env(safe-area-inset-top));}
   overflow-y:auto;-webkit-overflow-scrolling:touch;
 }
 .fs-overlay.open{display:block;}
-.fs-inner{max-width:480px;margin:0 auto;padding:14px 16px calc(90px + env(safe-area-inset-bottom));}
-.fs-top{display:flex;align-items:center;gap:10px;padding:4px 0 12px;position:sticky;top:0;background:rgba(7,12,20,0.95);z-index:3;}
+.fs-inner{max-width:480px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom));}
+.fs-top{display:flex;align-items:center;gap:10px;padding:4px 0 12px;position:sticky;top:env(safe-area-inset-top);background:rgba(7,12,20,0.95);z-index:3;}
 .fs-title{font-size:17px;font-weight:800;flex:1;}
 .fs-sub{font-size:11px;color:var(--muted);margin-top:1px;}
 .fs-close{background:var(--surface);border:1px solid var(--border-mid);border-radius:50%;width:34px;height:34px;color:var(--muted);font-size:17px;cursor:pointer;line-height:1;flex-shrink:0;}
@@ -559,11 +560,15 @@ html.standalone-app .page{padding-top:calc(16px + env(safe-area-inset-top));}
 .finish-stat{background:rgba(245,200,66,0.1);border:1px solid rgba(245,200,66,0.3);border-radius:20px;padding:4px 12px;font-size:12px;color:var(--gold);font-weight:600;}
 
 /* ══════════ MODALS / TOAST ══════════ */
-.modal-wrap{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:9200;align-items:center;justify-content:center;padding:20px;}
+.modal-wrap{
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:9200;
+  align-items:center;justify-content:center;overflow-y:auto;
+  padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+}
 .modal-wrap.open{display:flex;}
 .modal{
   background:#141f2e;border:1px solid rgba(91,155,248,0.35);border-radius:18px;
-  padding:24px 20px;width:100%;max-width:340px;
+  padding:24px 20px;width:100%;max-width:340px;max-height:100%;overflow-y:auto;
 }
 .modal h3{font-size:15px;font-weight:700;margin-bottom:14px;text-align:center;}
 .modal input[type=text],.modal input[type=password]{
