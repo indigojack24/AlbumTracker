@@ -74,6 +74,51 @@ function sheetToObjects(sheet) {
   });
 }
 
+// The initial payload is much larger than CacheService's per-value limit, so
+// store it in small chunks. The cache keeps ordinary refreshes from rereading
+// every sheet while every successful write explicitly clears it.
+var ALL_DATA_CACHE_PREFIX = 'albumJourney:all:v1:';
+var ALL_DATA_CACHE_TTL = 300; // seconds
+var ALL_DATA_CACHE_CHUNK_SIZE = 60000;
+var ALL_DATA_CACHE_MAX_CHUNKS = 20;
+
+function getAllDataCache_() {
+  var cache = CacheService.getScriptCache();
+  var meta = cache.get(ALL_DATA_CACHE_PREFIX + 'meta');
+  var count = Number(meta);
+  if (!isFinite(count) || count < 1 || count > ALL_DATA_CACHE_MAX_CHUNKS) return null;
+  var keys = [];
+  for (var i = 0; i < count; i++) keys.push(ALL_DATA_CACHE_PREFIX + i);
+  var chunks = cache.getAll(keys);
+  var json = '';
+  for (var j = 0; j < keys.length; j++) {
+    if (chunks[keys[j]] == null) return null;
+    json += chunks[keys[j]];
+  }
+  try { return JSON.parse(json); }
+  catch (err) { return null; }
+}
+
+function putAllDataCache_(data) {
+  var json = JSON.stringify(data);
+  var count = Math.ceil(json.length / ALL_DATA_CACHE_CHUNK_SIZE);
+  if (count > ALL_DATA_CACHE_MAX_CHUNKS) return;
+  var values = {};
+  for (var i = 0; i < count; i++) {
+    values[ALL_DATA_CACHE_PREFIX + i] = json.slice(i * ALL_DATA_CACHE_CHUNK_SIZE, (i + 1) * ALL_DATA_CACHE_CHUNK_SIZE);
+  }
+  var cache = CacheService.getScriptCache();
+  cache.putAll(values, ALL_DATA_CACHE_TTL);
+  // Write this last so readers never assemble a partly-written response.
+  cache.put(ALL_DATA_CACHE_PREFIX + 'meta', String(count), ALL_DATA_CACHE_TTL);
+}
+
+function clearAllDataCache_() {
+  var keys = [ALL_DATA_CACHE_PREFIX + 'meta'];
+  for (var i = 0; i < ALL_DATA_CACHE_MAX_CHUNKS; i++) keys.push(ALL_DATA_CACHE_PREFIX + i);
+  CacheService.getScriptCache().removeAll(keys);
+}
+
 function checkPin(pin) {
   var stored = PropertiesService.getScriptProperties().getProperty('OWNER_PIN');
   return stored && String(pin) === String(stored);
@@ -173,6 +218,7 @@ function updateSuggestionStatus(data) {
   for (var i = 1; i < rows.length; i++) {
     if (rows[i][0] === data.artist && rows[i][1] === data.album) {
       sh.getRange(i + 1, 4).setValue(data.status);
+      clearAllDataCache_();
       return {ok: true};
     }
   }
@@ -218,7 +264,9 @@ function getSuggestions() {
 }
 
 function getAllData() {
-  return {
+  var cached = getAllDataCache_();
+  if (cached) return cached;
+  var data = {
     journey:     getJourney(),
     past:        getPast(),
     discover:    getDiscover(),
@@ -226,6 +274,8 @@ function getAllData() {
     suggestions: getSuggestions(),
     listens:     getListens()
   };
+  putAllDataCache_(data);
+  return data;
 }
 
 // ---- LISTENS (diary) ----
@@ -270,6 +320,18 @@ function getListens() {
     });
 }
 
+function isRecentListenDuplicate_(sheet, timestamp, albumId) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return false;
+  var rowsToCheck = Math.min(lastRow - 1, 50);
+  var startRow = lastRow - rowsToCheck + 1;
+  var rows = sheet.getRange(startRow, 1, rowsToCheck, 2).getValues();
+  for (var i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][0]) === String(timestamp) && String(rows[i][1]) === String(albumId || '')) return true;
+  }
+  return false;
+}
+
 function logListen(data) {
   if (!checkPin(data.pin)) return {error: 'Unauthorized'};
   var score = Number(data.score);
@@ -278,13 +340,9 @@ function logListen(data) {
   }
   var sh = getListensSheet_();
   var ts = data.ts || new Date().toISOString();
-  // Duplicate guard: same album within the same listen event
-  var rows = sh.getDataRange().getValues();
-  for (var i = rows.length - 1; i >= 1; i--) {
-    if (String(rows[i][0]) === String(ts) && String(rows[i][1]) === String(data.albumId || '')) {
-      return {ok: true, duplicate: true, ts: ts};
-    }
-  }
+  // Only an immediate retry can share this client-generated timestamp. Checking
+  // the recent tail avoids downloading the entire growing listen history.
+  if (isRecentListenDuplicate_(sh, ts, data.albumId)) return {ok: true, duplicate: true, ts: ts};
   sh.appendRow([
     ts,
     data.albumId || '',
@@ -302,6 +360,7 @@ function logListen(data) {
     data.revisitFlag ? 1 : ''
   ]);
   if (data.source === 'discover') markDiscoverRated(data.albumId, data.artist, data.album);
+  clearAllDataCache_();
   return {ok: true, ts: ts};
 }
 
@@ -322,6 +381,7 @@ function updateListen(data) {
       if ('favTrack'    in data) sh.getRange(i + 1, COL.favTrack).setValue(data.favTrack || '');
       if ('note'        in data) sh.getRange(i + 1, COL.note).setValue(data.note || '');
       if ('revisitFlag' in data) sh.getRange(i + 1, COL.revisitFlag).setValue(data.revisitFlag ? 1 : '');
+      clearAllDataCache_();
       return {ok: true};
     }
   }
@@ -353,6 +413,7 @@ function addSuggestion(data) {
     spotifyId,
     data.amUrl      || ''
   ]);
+  clearAllDataCache_();
   return {ok: true};
 }
 
@@ -381,6 +442,7 @@ function addToDiscover(data) {
     new Date().toLocaleDateString('en-US'),
     ''
   ]);
+  clearAllDataCache_();
   return {ok: true};
 }
 
@@ -393,6 +455,7 @@ function removeFromDiscover(data) {
   for (var i = rows.length - 1; i >= 1; i--) {
     if (rows[i][0] === data.artist && rows[i][1] === data.album) {
       sh.deleteRow(i + 1);
+      clearAllDataCache_();
       return {ok: true};
     }
   }

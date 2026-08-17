@@ -739,7 +739,7 @@ html.standalone-app .page{padding-top:calc(16px + env(safe-area-inset-top));}
 <div id="page-library" class="page">
   <div class="page-header">
     <div class="page-title">Library</div>
-    <div class="page-sub">The whole collection &middot; search &amp; sort</div>
+    <div class="page-sub">Every album &middot; listened and still to hear</div>
   </div>
   <div class="seg" id="libSeg">
     <button data-view="list" class="active">List</button>
@@ -747,8 +747,8 @@ html.standalone-app .page{padding-top:calc(16px + env(safe-area-inset-top));}
   </div>
   <div id="libListView">
     <div class="library-controls">
-      <div class="library-select"><label for="eraSelect">Era</label><select id="eraSelect"><option value="all">All eras</option><option value="recent">Recent</option><option value="1950">1950s</option><option value="1960">1960s</option><option value="1970">1970s</option><option value="1980">1980s</option><option value="1990">1990s</option><option value="2000">2000s</option><option value="2010">2010s</option></select></div>
-      <div class="library-select"><label for="ratingSelect">Rating</label><select id="ratingSelect"><option value="all">All ratings</option><option value="90">90+</option><option value="80">80–89</option><option value="70">70–79</option><option value="low">Under 70</option></select></div>
+      <div class="library-select"><label for="collectionSelect">Collection</label><select id="collectionSelect"><option value="all">All albums</option><option value="journey">Journey</option><option value="past">Throwbacks</option><option value="discover">Discover queue</option><option value="suggestion">Suggestions</option></select></div>
+      <div class="library-select"><label for="ratingSelect">Rating</label><select id="ratingSelect"><option value="all">All ratings</option><option value="unrated">Unrated</option><option value="90">90+</option><option value="80">80–89</option><option value="70">70–79</option><option value="low">Under 70</option></select></div>
       <div class="library-select"><label for="sortSelect">Sort by</label><select id="sortSelect"><option value="desc">Date desc</option><option value="asc">Date asc</option><option value="rating-desc">Rating high–low</option><option value="rating-asc">Rating low–high</option></select></div>
     </div>
     <div class="search-row">
@@ -3590,7 +3590,7 @@ function renderDiscoverPage() {
 var libView = 'list';
 var sortCol = 'dt', sortAsc = false;
 var filteredData = [];
-var activeEra = 'all';
+var activeCollection = 'all';
 var activeTier = 'all';
 var gridRendered = false;
 var ERA_COLORS = {'1950':'#f5a623','1960':'#a78bfa','1970':'#fb923c','1980':'#f472b6','1990':'#6ee7b7','2000':'#5B9BF8','2010':'#F5C842'};
@@ -3612,9 +3612,9 @@ function renderLibrary() {
   applyFilters();
 }
 
-// Table rows: every album with a listening record
+// Table rows: every album, including items that are still waiting for a first listen.
 function buildHistoryData() {
-  return CAT.filter(function(r) { return r.jsc != null || r.events.length; }).map(function(r) {
+  return CAT.map(function(r) {
     var post = r.events.filter(function(e) { return e.type !== 'journey' && e.sc != null; });
     var rs = post.length ? post[post.length - 1].sc : null;
     return {
@@ -3709,23 +3709,9 @@ function applyFilters() {
   var clear = document.getElementById('searchClear');
   if (clear) clear.classList.toggle('visible', !!(el && el.value));
   var base = buildHistoryData();
-  if (activeEra === 'recent') {
-    var cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 30);
-    filteredData = base.filter(function(a) {
-      if (q && (a.al || '').toLowerCase().indexOf(q) === -1 && (a.ar || '').toLowerCase().indexOf(q) === -1) return false;
-      if (!a.dt || a.dt < cutoff) return false;
-      return tierOk(a);
-    }).sort(function(a, b) { return b.dt - a.dt; });
-    renderHistory();
-    return;
-  }
   filteredData = base.filter(function(a) {
     if (q && (a.al || '').toLowerCase().indexOf(q) === -1 && (a.ar || '').toLowerCase().indexOf(q) === -1) return false;
-    if (activeEra !== 'all') {
-      var decade = String(Math.floor((parseInt(a.yr) || 0) / 10) * 10);
-      if (decade !== activeEra) return false;
-    }
+    if (activeCollection !== 'all' && a.rec.srcs.indexOf(activeCollection) === -1) return false;
     return tierOk(a);
   });
   renderHistory();
@@ -3733,7 +3719,9 @@ function applyFilters() {
 
 function tierOk(a) {
   if (activeTier === 'all') return true;
-  var sc = parseInt(a.rs != null ? a.rs : a.sc) || 0;
+  var score = a.rs != null ? a.rs : a.sc;
+  if (activeTier === 'unrated') return score == null || score === '' || isNaN(Number(score));
+  var sc = parseInt(score) || 0;
   if (activeTier === '90') return sc >= 90;
   if (activeTier === '80') return sc >= 80 && sc < 90;
   if (activeTier === '70') return sc >= 70 && sc < 80;
@@ -3750,8 +3738,8 @@ if (searchClear) searchClear.addEventListener('click', function() {
   searchInput.focus();
 });
 
-document.getElementById('eraSelect').addEventListener('change', function() {
-  activeEra = this.value;
+document.getElementById('collectionSelect').addEventListener('change', function() {
+  activeCollection = this.value;
   applyFilters();
 });
 document.getElementById('ratingSelect').addEventListener('change', function() {
